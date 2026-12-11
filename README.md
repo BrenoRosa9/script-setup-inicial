@@ -80,8 +80,8 @@ algum dispositivo do fabricante no PC. Se não tiver, aparecem como `(nao detect
 
 | Ajuste | O que faz |
 |---|---|
-| Plano de energia: Desempenho Máximo | Ativa o plano "Desempenho Máximo" (que vem escondido no Windows). Se o PC não tiver esse plano (alguns notebooks), usa "Alto desempenho" ou o modo "Melhor desempenho" |
-| Nunca suspender | Tempo de suspensão e de hibernação em "Nunca" (na tomada e na bateria). A tela continua apagando normalmente |
+| Plano de energia: Desempenho Máximo | Ativa o plano "Desempenho Máximo" (que vem escondido no Windows). Se o PC não tiver esse plano (alguns notebooks), usa "Alto desempenho" ou o modo "Melhor desempenho". Mantém os tempos de suspensão e de tela que já estavam configurados |
+| Nunca suspender nem desligar a tela | Suspensão, hibernação e desligamento da tela em "Nunca" (na tomada e na bateria) |
 | Taxa de atualização máxima | Coloca cada monitor na maior taxa (Hz) disponível na resolução atual. Se só aparecer 60 Hz, instale o driver de vídeo e rode de novo |
 | Remover aplicativos pré-instalados indesejados | Remove a lista `$bloatware` (Notícias, Clima, Dicas, Solitaire, Copilot, Teams pessoal, Clipchamp, Candy Crush, TikTok, etc.) pra todas as contas e impede o Windows de reinstalar apps sugeridos |
 | Ativar histórico da área de transferência | Liga o Win+V |

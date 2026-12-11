@@ -175,7 +175,7 @@ $tweaks = [ordered]@{
            Test = { Test-PowerPlan }; Apply = { Set-PowerPlan }
            Info = { if (Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue) { 'notebook: gasta mais bateria' } } }
 
-        @{ Name = 'Nunca suspender (remove o tempo de suspensao)'; Order = 21
+        @{ Name = 'Nunca suspender nem desligar a tela'; Order = 21
            Test = { Test-NoSleep }; Apply = { Set-NoSleep } }
 
         @{ Name = 'Taxa de atualizacao maxima em todos os monitores'; Order = 90
@@ -655,42 +655,67 @@ function Get-ActiveScheme {
 
 function Test-PowerPlan { (Get-ActiveScheme) -in $planoMaximo, $ultimateTemplate }
 
+# Tempos que trocar de plano nao pode mexer (cada plano tem os seus)
+$temposEnergia = @(
+    ,@('SUB_SLEEP', 'STANDBYIDLE')     # suspender
+    ,@('SUB_SLEEP', 'HIBERNATEIDLE')   # hibernar
+    ,@('SUB_VIDEO', 'VIDEOIDLE')       # desligar a tela
+)
+
 function Set-PowerPlan {
+    $antes = foreach ($t in $temposEnergia) { ,@(Get-PowerValues $t[0] $t[1]) }
     if ("$(powercfg /list)" -notmatch $planoMaximo) {
         powercfg /duplicatescheme $ultimateTemplate $planoMaximo | Out-Null
     }
     powercfg /setactive $planoMaximo | Out-Null
-    if ($LASTEXITCODE -eq 0) { return 'ativado: Desempenho Maximo' }
-    # Notebooks com "Modern Standby" nao tem os planos de alto desempenho
-    powercfg /setactive SCHEME_MIN | Out-Null
-    if ($LASTEXITCODE -eq 0) { return 'este PC nao tem o Desempenho Maximo; ativado: Alto desempenho' }
-    powercfg /overlaysetactive ded574b5-45a0-4f42-8737-46345c09c238 | Out-Null
-    if ($LASTEXITCODE -eq 0) { return 'este PC so tem o plano Equilibrado; ativado o modo "Melhor desempenho"' }
-    throw 'o Windows nao aceitou nenhum plano de alto desempenho'
+    if ($LASTEXITCODE -eq 0) { $msg = 'ativado: Desempenho Maximo' }
+    else {
+        # Notebooks com "Modern Standby" nao tem os planos de alto desempenho
+        powercfg /setactive SCHEME_MIN | Out-Null
+        if ($LASTEXITCODE -eq 0) { $msg = 'este PC nao tem o Desempenho Maximo; ativado: Alto desempenho' }
+        else {
+            # O overlay nao troca de plano, entao os tempos ficam como estavam
+            powercfg /overlaysetactive ded574b5-45a0-4f42-8737-46345c09c238 | Out-Null
+            if ($LASTEXITCODE -eq 0) { return 'este PC so tem o plano Equilibrado; ativado o modo "Melhor desempenho"' }
+            throw 'o Windows nao aceitou nenhum plano de alto desempenho'
+        }
+    }
+    # O plano novo vem com os tempos padrao do Windows; repete os do plano anterior
+    for ($k = 0; $k -lt $temposEnergia.Count; $k++) {
+        $v = $antes[$k]
+        if ($v.Count -ne 2) { continue }
+        $sub, $setting = $temposEnergia[$k]
+        powercfg /setacvalueindex SCHEME_CURRENT $sub $setting $v[0] | Out-Null
+        powercfg /setdcvalueindex SCHEME_CURRENT $sub $setting $v[1] | Out-Null
+    }
+    powercfg /setactive SCHEME_CURRENT | Out-Null
+    "$msg (tempos de suspensao e de tela mantidos)"
 }
 
-# --- Suspensao ---
-# Valores atuais (tomada e bateria) de uma configuracao de SUB_SLEEP do plano ativo.
+# --- Suspensao e tela ---
+# Valores atuais (tomada e bateria) de uma configuracao do plano ativo.
 # O texto do powercfg vem traduzido, entao pega pelo recuo: so as linhas dos valores
 # atuais tem 4 espacos (as de minimo/maximo tem 6).
-function Get-SleepValues {
-    param([string]$Setting)
-    $out = powercfg /q SCHEME_CURRENT SUB_SLEEP $Setting | Out-String
+function Get-PowerValues {
+    param([string]$Sub, [string]$Setting)
+    $out = powercfg /q SCHEME_CURRENT $Sub $Setting | Out-String
     [regex]::Matches($out, '(?m)^ {4}\S.*:\s*0x([0-9a-fA-F]{8})\s*$') |
         ForEach-Object { [Convert]::ToUInt32($_.Groups[1].Value, 16) }
 }
 
 function Test-NoSleep {
-    $standby = @(Get-SleepValues STANDBYIDLE)
+    $standby = @(Get-PowerValues SUB_SLEEP STANDBYIDLE)
     if (-not $standby.Count) { return $false }
-    $all = $standby + @(Get-SleepValues HIBERNATEIDLE)
+    $all = $standby + @(Get-PowerValues SUB_SLEEP HIBERNATEIDLE) + @(Get-PowerValues SUB_VIDEO VIDEOIDLE)
     return -not ($all | Where-Object { $_ -ne 0 })
 }
 
 function Set-NoSleep {
-    foreach ($opt in 'standby-timeout-ac', 'standby-timeout-dc', 'hibernate-timeout-ac', 'hibernate-timeout-dc') {
-        powercfg /change $opt 0 | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw "powercfg /change $opt falhou (codigo $LASTEXITCODE)" }
+    foreach ($opt in 'standby-timeout', 'hibernate-timeout', 'monitor-timeout') {
+        foreach ($fonte in 'ac', 'dc') {
+            powercfg /change "$opt-$fonte" 0 | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "powercfg /change $opt-$fonte falhou (codigo $LASTEXITCODE)" }
+        }
     }
 }
 
