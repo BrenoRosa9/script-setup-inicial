@@ -60,7 +60,7 @@ escolhido, e aí é só clicar em **Definir padrão**.
 
 ### Verificação de hardware
 
-Os programas de hardware (NVIDIA App, Logitech G HUB, Razer Synapse, Corsair iCUE) conferem se tem
+Os programas de hardware (NVIDIA App, Logitech G HUB, Onboard Memory Manager, Razer Synapse, Corsair iCUE) conferem se tem
 algum dispositivo do fabricante no PC. Se não tiver, aparecem como `(nao detectado neste PC)` e o
 "marcar todos" pula eles. Dá pra marcar na mão mesmo assim (ex.: pra instalar antes de ligar o periférico).
 
@@ -125,7 +125,7 @@ sem ganho real de desempenho.
 | Comunicação | Discord, WhatsApp (Store), Telegram Desktop, Outlook, Go Live (GitHub) |
 | Mídia | Spotify |
 | Jogos | Steam, Epic Games, EA app, Rockstar Launcher, Ubisoft Connect, Java 8, Content Manager (Assetto Corsa) |
-| Hardware | MCHOSE HUB, NVIDIA App (Store), Logitech G HUB, Razer Synapse 4, Corsair iCUE 5 |
+| Hardware | MCHOSE HUB, NVIDIA App (Store), Logitech G HUB, Logitech Onboard Memory Manager, Razer Synapse 4, Corsair iCUE 5 |
 
 ## Editando a lista
 
@@ -141,6 +141,8 @@ app, comente a linha com `#`.
     em pt-BR e acaba pegando o espanhol.
   - `Browser`: marca como navegador. O valor é uma regex do nome dele em "Aplicativos padrão" do Windows.
   - `Pci` / `Usb`: código do fabricante (VEN/VID) pra verificação de hardware, ex.: `Pci = '10DE'` (NVIDIA).
+  - `Portable = $true`: pra pacotes "portable" do winget (só um `.exe`, como o Onboard Memory Manager).
+    O winget não cria atalho pra eles, então o script cria um no Menu Iniciar com o `Name`.
 - Instalador do GitHub Releases: `@{ Name = '...'; GitHub = 'dono/repo'; Asset = 'regex do arquivo'; Args = '/S' }`
 - App portátil em zip: `@{ Name = '...'; Zip = 'https://...zip' }`. Extrai em
   `%LOCALAPPDATA%\Programs\<Name>` e cria atalho no Menu Iniciar (usado no Content Manager, baixado

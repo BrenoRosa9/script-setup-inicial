@@ -29,6 +29,8 @@ $scriptUrl = 'https://raw.githubusercontent.com/BrenoRosa9/script-setup-inicial/
 #                  Windows (usado pra abrir a tela certa ao definir o navegador padrão)
 #        Pci/Usb = fabricante do hardware (VEN/VID). Se não tiver nada dele no PC, o item
 #                  aparece como "nao detectado" e não é marcado pelo "marcar todos"
+#        Portable = $true: pacote "portable" do winget (só um .exe, sem instalador); o
+#                  script cria o atalho no Menu Iniciar com o Name, que o winget não cria
 #   @{ Name = 'X'; GitHub = 'dono/repo'; Asset = 'regex'; Args = '/S' }
 #                                          -> instalador do GitHub Releases (sempre a última versão)
 #                                             Name = nome em "Aplicativos instalados" (pra pular se já existir)
@@ -86,6 +88,8 @@ $apps = [ordered]@{
         'MCHOSE.MCHOSEHUB'                    # mouse V9 Pro
         @{ Id = 'XP8CLZL93F5Z4P'; Source = 'msstore'; Name = 'NVIDIA App'; Pci = '10DE' }  # driver de vídeo
         @{ Id = 'Logitech.GHUB'; Name = 'Logitech G HUB'; Usb = '046D' }
+        # Configura a memória interna do mouse sem precisar deixar o G HUB rodando
+        @{ Id = 'Logitech.OnboardMemoryManager'; Name = 'Logitech Onboard Memory Manager'; Usb = '046D'; Portable = $true }
         @{ Id = 'RazerInc.RazerInstaller.Synapse4'; Name = 'Razer Synapse 4'; Usb = '1532' }
         @{ Id = 'Corsair.iCUE.5'; Name = 'Corsair iCUE 5'; Usb = '1B1C' }
     )
@@ -898,6 +902,32 @@ function Test-HardwarePresent {
     return -not ($Entry.Pci -or $Entry.Usb)
 }
 
+function New-StartMenuShortcut {
+    param([string]$Name, [string]$Target)
+    $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) "$Name.lnk"
+    $sc = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+    $sc.TargetPath = $Target
+    $sc.WorkingDirectory = Split-Path $Target
+    $sc.Save()
+}
+
+# O winget guarda pacotes "portable" numa pasta propria e nao cria atalho.
+# O nome do .exe muda a cada versao, entao refaz o atalho se o alvo sumiu (ex.: depois de atualizar).
+function Add-PortableShortcut {
+    param([string]$Id, [string]$Name)
+    $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) "$Name.lnk"
+    if (Test-Path $lnk) {
+        $alvo = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).TargetPath
+        if ($alvo -and (Test-Path $alvo)) { return }
+    }
+    $pastas = "$env:LOCALAPPDATA\Microsoft\WinGet\Packages", "$env:ProgramFiles\WinGet\Packages"
+    $exe = Get-ChildItem ($pastas | ForEach-Object { Join-Path $_ "$($Id)_*" }) -Filter *.exe -File -ErrorAction SilentlyContinue |
+        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if (-not $exe) { Write-Host '   aviso: nao achei o .exe pra criar o atalho no Menu Iniciar' -ForegroundColor DarkYellow; return }
+    New-StartMenuShortcut $Name $exe.FullName
+    Write-Host '   atalho criado no Menu Iniciar' -ForegroundColor DarkGray
+}
+
 # Num Windows recem-formatado o winget as vezes ainda nao foi registrado pra conta
 function Test-Winget {
     if (Get-Command winget -ErrorAction SilentlyContinue) { return $true }
@@ -1067,6 +1097,7 @@ foreach ($app in $fila) {
                 elseif ($code -in $codigosReiniciar) { $res = 'ok'; $pendente.Reboot = $true }
                 else { $res = Format-ExitCode $code }
             }
+            if ($e.Portable -and $res -in 'ok', 'skip') { Add-PortableShortcut $app.Id $e.Name }
         }
         elseif ($app.Kind -eq 'github') {
             $installed = Get-ItemProperty $uninstallKeys -ErrorAction SilentlyContinue |
@@ -1105,11 +1136,7 @@ foreach ($app in $fila) {
                 $exes = @(Get-ChildItem $dest -Filter *.exe -File)
                 $exe = @($exes | Where-Object { $_.BaseName -like "$($e.Name)*" }) + $exes | Select-Object -First 1
                 if (-not $exe) { throw 'nenhum .exe dentro do zip' }
-                $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) "$($e.Name).lnk"
-                $sc = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
-                $sc.TargetPath = $exe.FullName
-                $sc.WorkingDirectory = $dest
-                $sc.Save()
+                New-StartMenuShortcut $e.Name $exe.FullName
                 Write-Host "   extraido em $dest (atalho no Menu Iniciar)" -ForegroundColor DarkGray
                 $res = 'ok'
             }
